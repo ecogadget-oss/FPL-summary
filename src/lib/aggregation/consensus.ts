@@ -4,6 +4,9 @@ import type {
   TransferAdvice,
   ChipStrategy,
   ExtractedAdvice,
+  RiskFlag,
+  TeamTarget,
+  StrategyTheme,
 } from "@/lib/db/schema";
 
 import { get } from "fast-levenshtein";
@@ -40,7 +43,7 @@ function getCanonicalName(name: string): string {
     "de bruyne": "kevin de bruyne",
   };
 
-  // Check strict overrides first
+  // Check strict override first
   if (overrides[normalized]) return overrides[normalized];
 
   // Check partial overrides (substrings)
@@ -68,22 +71,14 @@ function findExistingKey(
     const targetWords = targetCanonical.split(" ");
     const existingWords = existingKey.split(" ");
 
-    // 2. Containment (One is subset of another)
-    // We only care if we match an existing key.
-
-    // Case A: target is subset of existing (e.g. key="erling haaland", target="haaland")
-    // If the canonicalization missed "haaland" -> "erling haaland", this catches it.
+    // Containment logic
     const targetIsDatSet = targetWords.every(w => existingKey.includes(w) || existingWords.some(ew => get(w, ew) <= 1));
     if (targetIsDatSet && existingKey.length >= targetCanonical.length) return existingKey;
 
-    // Case B: existing is subset of target (e.g. key="haaland", target="erling haaland")
-    // If this happens, we found a "match", but the existing key is technically "inferior".
-    // ideally we should migrate the map entry to the new key, but that's complex.
-    // We will just return the existing key to group them.
     const existingIsSubset = existingWords.every(w => targetCanonical.includes(w) || targetWords.some(tw => get(w, tw) <= 1));
     if (existingIsSubset) return existingKey;
 
-    // 3. Fuzzy Match
+    // Fuzzy Match
     const distance = get(targetCanonical, existingKey);
     let threshold = 1;
     if (targetCanonical.length > 4) threshold = 2;
@@ -106,6 +101,7 @@ export interface AggregatedPlayer {
   consensusScore: number; // 0-100
   reasons: string[];
   sources: string[];
+  netSignal: number; // +1 for buy, -1 for sell
 }
 
 export interface AggregatedCaptain extends AggregatedPlayer {
@@ -121,6 +117,28 @@ export interface AggregatedChip {
   timings: string[];
 }
 
+// New Analytics Structures
+export interface AggregatedRisk {
+  player: string;
+  type: "rotation" | "minutes" | "injury" | "fixture" | "other";
+  details: string[];
+  count: number;
+  severity: "high" | "medium";
+}
+
+export interface AggregatedTeamTarget {
+  team: string;
+  sentimentScore: number; // + for target, - for avoid
+  mentions: number;
+  reasons: string[];
+}
+
+export interface AggregatedStrategy {
+  theme: string;
+  sentimentScore: number;
+  mentions: number;
+}
+
 export interface AggregatedAdvice {
   gameweek: number | null;
   totalVideosAnalyzed: number;
@@ -130,6 +148,11 @@ export interface AggregatedAdvice {
   differentials: AggregatedPlayer[];
   chipRecommendations: AggregatedChip[];
   generalNotes: { content: string; source: string }[];
+
+  // New Analytics
+  risks: AggregatedRisk[];
+  teamTargets: AggregatedTeamTarget[];
+  strategies: AggregatedStrategy[];
 }
 
 interface AdviceWithSource {
@@ -137,46 +160,21 @@ interface AdviceWithSource {
   sourceName: string;
 }
 
-/**
- * Calculates consensus score (0-100) based on mention ratio
- */
 function calculateConsensusScore(mentions: number, total: number): number {
   if (total === 0) return 0;
   return Math.round((mentions / total) * 100);
 }
 
-/**
- * Aggregates captain picks across multiple sources
- */
-function aggregateCaptains(
-  data: AdviceWithSource[]
-): AggregatedCaptain[] {
-  const playerMap = new Map<
-    string,
-    {
-      name: string;
-      team: string;
-      reasons: string[];
-      sources: Set<string>;
-      totalPriority: number;
-      count: number;
-    }
-  >();
+function aggregateCaptains(data: AdviceWithSource[]): AggregatedCaptain[] {
+  const playerMap = new Map<string, any>();
 
   for (const { advice, sourceName } of data) {
     if (!advice.captainPicks || !Array.isArray(advice.captainPicks)) continue;
 
     for (const pick of advice.captainPicks as CaptainPick[]) {
-      // 1. Get Canonical Name (e.g. "echitique" -> "hugo ekitike")
       const canonicalName = getCanonicalName(pick.playerName);
-
-      // 2. Try to find if this player is already in the map (fuzzy / substring)
       let key = findExistingKey(canonicalName, playerMap.keys());
-
-      // 3. If not found, use the canonical name as the new key
-      if (!key) {
-        key = canonicalName;
-      }
+      if (!key) key = canonicalName;
 
       const existing = playerMap.get(key);
 
@@ -185,21 +183,16 @@ function aggregateCaptains(
         existing.reasons.push(pick.reason);
         existing.sources.add(sourceName);
         existing.totalPriority += pick.priority;
-
-        // Update display name if the new one is 'better' (e.g. capitalized nicely)
-        // OR simply if our current key matches canonical, maybe we want to stick to the Title Case from input?
-        // Let's bias towards longer names being better display names
-        if (pick.playerName.length > existing.name.length) {
-          existing.name = pick.playerName;
-        }
+        if (pick.playerName.length > existing.name.length) existing.name = pick.playerName;
       } else {
         playerMap.set(key, {
-          name: pick.playerName, // Start with whatever formatting provided (e.g. "Echitique")
+          name: pick.playerName,
           team: pick.team,
           reasons: [pick.reason],
           sources: new Set([sourceName]),
           totalPriority: pick.priority,
           count: 1,
+          netSignal: 0
         });
       }
     }
@@ -216,8 +209,9 @@ function aggregateCaptains(
       totalSources,
       consensusScore: calculateConsensusScore(p.sources.size, totalSources),
       reasons: p.reasons,
-      sources: Array.from(p.sources),
+      sources: Array.from(p.sources) as string[],
       averagePriority: p.totalPriority / p.count,
+      netSignal: 0,
     }))
     .sort((a, b) => {
       // Sort by consensus score first, then by average priority
@@ -228,56 +222,40 @@ function aggregateCaptains(
     });
 }
 
-/**
- * Aggregates transfer recommendations (in, out, or differentials)
- */
 function aggregateTransfers(
   data: AdviceWithSource[],
   type: "transfersIn" | "transfersOut" | "differentials"
 ): AggregatedPlayer[] {
-  const playerMap = new Map<
-    string,
-    {
-      name: string;
-      team: string;
-      position: "GKP" | "DEF" | "MID" | "FWD";
-      price?: number;
-      reasons: string[];
-      sources: Set<string>;
-      count: number;
-    }
-  >();
+  const playerMap = new Map<string, any>();
 
   for (const { advice, sourceName } of data) {
     const transfers = advice[type];
     if (!transfers || !Array.isArray(transfers)) continue;
 
     for (const transfer of transfers as TransferAdvice[]) {
-      // 1. Get Canonical Name
       const canonicalName = getCanonicalName(transfer.playerName);
-
-      // 2. Find existing key
       let key = findExistingKey(canonicalName, playerMap.keys());
-      if (!key) {
-        key = canonicalName;
-      }
+      if (!key) key = canonicalName;
 
       const existing = playerMap.get(key);
+
+      // Calculate signal adjustment
+      let signalDelta = 0;
+      if (type === "transfersIn" || type === "differentials") signalDelta = 1;
+      if (type === "transfersOut") signalDelta = -1;
+
+      if (transfer.signal === "buy") signalDelta = 1;
+      if (transfer.signal === "sell") signalDelta = -1;
+      if (transfer.signal === "hold") signalDelta = 0;
 
       if (existing) {
         existing.count++;
         existing.reasons.push(transfer.reason);
         existing.sources.add(sourceName);
+        existing.netSignal += signalDelta;
 
-        // Update display name if longer/better
-        if (transfer.playerName.length > existing.name.length) {
-          existing.name = transfer.playerName;
-        }
-
-        // Keep the first price we see or update if missing
-        if (!existing.price && transfer.price) {
-          existing.price = transfer.price;
-        }
+        if (transfer.playerName.length > existing.name.length) existing.name = transfer.playerName;
+        if (!existing.price && transfer.price) existing.price = transfer.price;
       } else {
         playerMap.set(key, {
           name: transfer.playerName,
@@ -287,6 +265,7 @@ function aggregateTransfers(
           reasons: [transfer.reason],
           sources: new Set([sourceName]),
           count: 1,
+          netSignal: signalDelta,
         });
       }
     }
@@ -304,24 +283,14 @@ function aggregateTransfers(
       totalSources,
       consensusScore: calculateConsensusScore(p.sources.size, totalSources),
       reasons: p.reasons,
-      sources: Array.from(p.sources),
+      sources: Array.from(p.sources) as string[],
+      netSignal: p.netSignal,
     }))
     .sort((a, b) => b.consensusScore - a.consensusScore);
 }
 
-/**
- * Aggregates chip strategy recommendations
- */
 function aggregateChips(data: AdviceWithSource[]): AggregatedChip[] {
-  const chipMap = new Map<
-    string,
-    {
-      chip: "wildcard" | "free_hit" | "bench_boost" | "triple_captain";
-      recommendations: string[];
-      timings: string[];
-      sources: Set<string>;
-    }
-  >();
+  const chipMap = new Map<string, any>();
 
   for (const { advice, sourceName } of data) {
     if (!advice.chipStrategy || typeof advice.chipStrategy !== "object") continue;
@@ -359,33 +328,113 @@ function aggregateChips(data: AdviceWithSource[]): AggregatedChip[] {
     .sort((a, b) => b.consensusScore - a.consensusScore);
 }
 
-/**
- * Aggregates general strategy notes
- */
-function aggregateNotes(
-  data: AdviceWithSource[]
-): { content: string; source: string }[] {
+function aggregateNotes(data: AdviceWithSource[]): { content: string; source: string }[] {
   const notes: { content: string; source: string }[] = [];
-
   for (const { advice, sourceName } of data) {
     if (advice.generalNotes && typeof advice.generalNotes === "string") {
-      notes.push({
-        content: advice.generalNotes,
-        source: sourceName,
-      });
+      notes.push({ content: advice.generalNotes, source: sourceName });
     }
   }
-
   return notes;
 }
 
-/**
- * Main aggregation function - combines all advice from multiple sources
- * into a single consensus view
- */
-export function aggregateAdvice(
-  adviceData: AdviceWithSource[]
-): AggregatedAdvice {
+// --- New Aggregators ---
+
+function aggregateRisks(data: AdviceWithSource[]): AggregatedRisk[] {
+  const riskMap = new Map<string, any>();
+
+  for (const { advice } of data) {
+    if (!advice.riskFlags || !Array.isArray(advice.riskFlags)) continue;
+
+    for (const risk of advice.riskFlags as RiskFlag[]) {
+      const canonicalName = getCanonicalName(risk.player);
+      let key = findExistingKey(canonicalName, riskMap.keys());
+      if (!key) key = canonicalName;
+
+      const existing = riskMap.get(key);
+      if (existing) {
+        existing.count++;
+        existing.details.push(risk.detail);
+        if (risk.type === "injury" || risk.type === "minutes") existing.highSevrityCount++;
+      } else {
+        riskMap.set(key, {
+          player: risk.player,
+          type: risk.type,
+          details: [risk.detail],
+          count: 1,
+          highSevrityCount: (risk.type === "injury" || risk.type === "minutes") ? 1 : 0
+        });
+      }
+    }
+  }
+
+  return Array.from(riskMap.values()).map(r => ({
+    player: r.player,
+    type: r.type,
+    details: r.details,
+    count: r.count,
+    severity: (r.highSevrityCount > 1 || r.type === "injury" ? "high" : "medium") as "high" | "medium"
+  })).sort((a, b) => b.count - a.count);
+}
+
+function aggregateTeams(data: AdviceWithSource[]): AggregatedTeamTarget[] {
+  const teamMap = new Map<string, any>();
+
+  for (const { advice } of data) {
+    if (!advice.teamTargets || !Array.isArray(advice.teamTargets)) continue;
+
+    for (const target of advice.teamTargets as TeamTarget[]) {
+      const existing = teamMap.get(target.team);
+      const score = target.sentiment === "target" ? 1 : -1;
+
+      if (existing) {
+        existing.mentions++;
+        existing.sentimentScore += score;
+        existing.reasons.push(target.reason);
+      } else {
+        teamMap.set(target.team, {
+          team: target.team,
+          sentimentScore: score,
+          mentions: 1,
+          reasons: [target.reason]
+        });
+      }
+    }
+  }
+
+  return Array.from(teamMap.values())
+    .sort((a, b) => Math.abs(b.sentimentScore) - Math.abs(a.sentimentScore));
+}
+
+function aggregateStrategies(data: AdviceWithSource[]): AggregatedStrategy[] {
+  const strategyMap = new Map<string, any>();
+
+  for (const { advice } of data) {
+    if (!advice.strategyThemes || !Array.isArray(advice.strategyThemes)) continue;
+
+    for (const strat of advice.strategyThemes as StrategyTheme[]) {
+      // Simple normalization for strategy themes could be added here
+      const key = strat.theme.toLowerCase();
+      const existing = strategyMap.get(key);
+      const score = strat.sentiment === "positive" ? 1 : strat.sentiment === "negative" ? -1 : 0;
+
+      if (existing) {
+        existing.mentions++;
+        existing.sentimentScore += score;
+      } else {
+        strategyMap.set(key, {
+          theme: strat.theme,
+          sentimentScore: score,
+          mentions: 1
+        });
+      }
+    }
+  }
+
+  return Array.from(strategyMap.values()).sort((a, b) => b.mentions - a.mentions);
+}
+
+export function aggregateAdvice(adviceData: AdviceWithSource[]): AggregatedAdvice {
   if (adviceData.length === 0) {
     return {
       gameweek: null,
@@ -396,6 +445,9 @@ export function aggregateAdvice(
       differentials: [],
       chipRecommendations: [],
       generalNotes: [],
+      risks: [],
+      teamTargets: [],
+      strategies: [],
     };
   }
 
@@ -415,12 +467,14 @@ export function aggregateAdvice(
     differentials: aggregateTransfers(adviceData, "differentials"),
     chipRecommendations: aggregateChips(adviceData),
     generalNotes: aggregateNotes(adviceData),
+
+    // New
+    risks: aggregateRisks(adviceData),
+    teamTargets: aggregateTeams(adviceData),
+    strategies: aggregateStrategies(adviceData),
   };
 }
 
-/**
- * Filters aggregated results to only show high-consensus items
- */
 export function filterByConsensus(
   aggregated: AggregatedAdvice,
   minConsensus: number = 20

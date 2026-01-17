@@ -23,6 +23,7 @@ const TransferAdviceSchema = z.object({
   price: z.number().optional().describe("Player price in millions if mentioned"),
   reason: z.string().describe("Why this transfer is recommended"),
   priority: z.enum(["high", "medium", "low"]).describe("Priority level"),
+  signal: z.enum(["buy", "hold", "sell"]).optional().describe("Classification of the advice"),
 });
 
 const ChipStrategySchema = z.object({
@@ -32,6 +33,24 @@ const ChipStrategySchema = z.object({
     .describe("Which chip is being discussed"),
   recommendation: z.string().describe("The advice about chip usage"),
   timing: z.string().optional().describe("When to use the chip if mentioned"),
+});
+
+const RiskFlagSchema = z.object({
+  player: z.string().describe("Name of the player at risk"),
+  type: z.enum(["rotation", "minutes", "injury", "fixture", "other"]).describe("Type of risk"),
+  detail: z.string().describe("Details about the risk (e.g. 'doubtful with hamstring')"),
+});
+
+const TeamTargetSchema = z.object({
+  team: z.string().describe("Team name"),
+  sentiment: z.enum(["target", "avoid"]).describe("Whether to target or avoid players from this team"),
+  reason: z.string().describe("Reasoning (e.g. 'good fixtures', 'defensive crisis')"),
+});
+
+const StrategyThemeSchema = z.object({
+  theme: z.string().describe("The strategy theme (e.g. 'Save Transfer', 'Attack DGW')"),
+  sentiment: z.enum(["positive", "neutral", "negative"]).describe("Sentiment towards this strategy"),
+  count: z.number().default(1).describe("Implicit count"),
 });
 
 const FPLAnalysisSchema = z.object({
@@ -58,6 +77,18 @@ const FPLAnalysisSchema = z.object({
     .string()
     .optional()
     .describe("Other relevant FPL advice or context"),
+  riskFlags: z
+    .array(RiskFlagSchema)
+    .optional()
+    .describe("Warnings about risky players"),
+  teamTargets: z
+    .array(TeamTargetSchema)
+    .optional()
+    .describe("Teams to explicitly target or avoid"),
+  strategyThemes: z
+    .array(StrategyThemeSchema)
+    .optional()
+    .describe("Meta-strategy themes discussed"),
 });
 
 export type FPLAnalysisResult = z.infer<typeof FPLAnalysisSchema>;
@@ -70,6 +101,9 @@ export interface AnalysisOutput {
   differentials: TransferAdvice[];
   chipStrategy: ChipStrategy | null;
   generalNotes: string | null;
+  riskFlags: { player: string; type: "rotation" | "minutes" | "injury" | "fixture" | "other"; detail: string }[];
+  teamTargets: { team: string; sentiment: "target" | "avoid"; reason: string }[];
+  strategyThemes: { theme: string; sentiment: "positive" | "neutral" | "negative"; count: number }[];
 }
 
 export class AnalysisError extends Error {
@@ -114,6 +148,9 @@ export async function generateVideoAnalysis(
       differentials: object.differentials,
       chipStrategy: object.chipStrategy ?? null,
       generalNotes: object.generalNotes ?? null,
+      riskFlags: object.riskFlags ?? [],
+      teamTargets: object.teamTargets ?? [],
+      strategyThemes: object.strategyThemes ?? [],
     };
   } catch (error) {
     const message =

@@ -53,6 +53,48 @@ export const analysisRuns = pgTable("analysis_runs", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
+// JSONB type definitions for structured advice
+export interface CaptainPick {
+  playerName: string;
+  team: string;
+  reason: string;
+  priority: number;
+}
+
+export interface TransferAdvice {
+  playerName: string;
+  team: string;
+  position: string;
+  price?: number;
+  reason: string;
+  priority: "high" | "medium" | "low";
+  signal?: "buy" | "hold" | "sell";
+}
+
+export interface ChipStrategy {
+  chip?: "wildcard" | "free_hit" | "bench_boost" | "triple_captain";
+  recommendation: string;
+  timing?: string;
+}
+
+export interface RiskFlag {
+  player: string;
+  type: "rotation" | "minutes" | "injury" | "fixture" | "other";
+  detail: string;
+}
+
+export interface TeamTarget {
+  team: string;
+  sentiment: "target" | "avoid";
+  reason: string;
+}
+
+export interface StrategyTheme {
+  theme: string;
+  sentiment: "positive" | "neutral" | "negative";
+  count: number;
+}
+
 // Extracted advice table - structured FPL advice from AI analysis
 export const extractedAdvice = pgTable("extracted_advice", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -69,51 +111,14 @@ export const extractedAdvice = pgTable("extracted_advice", {
   differentials: jsonb("differentials").$type<TransferAdvice[]>(),
   chipStrategy: jsonb("chip_strategy").$type<ChipStrategy>(),
   generalNotes: text("general_notes"),
+
+  // New Analytics Fields
+  riskFlags: jsonb("risk_flags").$type<RiskFlag[]>(),
+  teamTargets: jsonb("team_targets").$type<TeamTarget[]>(),
+  strategyThemes: jsonb("strategy_themes").$type<StrategyTheme[]>(),
+
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
-
-// Analysis relations
-export const analysisRunsRelations = relations(analysisRuns, ({ one, many }) => ({
-  video: one(videos, {
-    fields: [analysisRuns.videoId],
-    references: [videos.id],
-  }),
-  extractedAdvice: many(extractedAdvice),
-}));
-
-export const extractedAdviceRelations = relations(extractedAdvice, ({ one }) => ({
-  analysisRun: one(analysisRuns, {
-    fields: [extractedAdvice.analysisRunId],
-    references: [analysisRuns.id],
-  }),
-  video: one(videos, {
-    fields: [extractedAdvice.videoId],
-    references: [videos.id],
-  }),
-}));
-
-// JSONB type definitions for structured advice
-export interface CaptainPick {
-  playerName: string;
-  team: string;
-  reason: string;
-  priority: number;
-}
-
-export interface TransferAdvice {
-  playerName: string;
-  team: string;
-  position: string;
-  price?: number;
-  reason: string;
-  priority: "high" | "medium" | "low";
-}
-
-export interface ChipStrategy {
-  chip?: "wildcard" | "free_hit" | "bench_boost" | "triple_captain";
-  recommendation: string;
-  timing?: string;
-}
 
 // Type exports
 export type Channel = typeof channels.$inferSelect;

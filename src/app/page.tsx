@@ -4,6 +4,8 @@ import {
   TransferMarket,
   StrategySection,
 } from "@/components/dashboard";
+import { RiskTicker } from "@/components/dashboard/risk-ticker";
+import { TeamsChart } from "@/components/dashboard/teams-chart";
 import { db } from "@/lib/db";
 import { extractedAdvice, videos, channels, analysisRuns } from "@/lib/db/schema";
 import { eq, desc, and } from "drizzle-orm";
@@ -45,7 +47,6 @@ async function getDashboardData(gameweekId: number) {
 
   return {
     gameweek: gameweekId,
-    // Use aggregated count or raw rows count
     videosAnalyzed: adviceData.length,
     captainCandidates: aggregated.captainPicks.slice(0, 5).map((p, i) => ({
       name: p.name,
@@ -65,6 +66,7 @@ async function getDashboardData(gameweekId: number) {
       mentionCount: p.mentionCount,
       totalVideos: p.totalSources,
       priority: "high" as const,
+      netSignal: p.netSignal,
     })),
     sells: aggregated.transfersOut.slice(0, 5).map((p) => ({
       name: p.name,
@@ -75,6 +77,7 @@ async function getDashboardData(gameweekId: number) {
       mentionCount: p.mentionCount,
       totalVideos: p.totalSources,
       priority: "high" as const,
+      netSignal: p.netSignal,
     })),
     differentials: aggregated.differentials.slice(0, 5).map((p) => ({
       name: p.name,
@@ -85,6 +88,7 @@ async function getDashboardData(gameweekId: number) {
       mentionCount: p.mentionCount,
       totalVideos: p.totalSources,
       priority: "medium" as const,
+      netSignal: p.netSignal,
     })),
     chipRecommendations: aggregated.chipRecommendations.map((c) => ({
       chip: c.chip,
@@ -98,6 +102,8 @@ async function getDashboardData(gameweekId: number) {
       source: n.source,
       videoTitle: "",
     })),
+    risks: aggregated.risks,
+    teamTargets: aggregated.teamTargets,
   };
 }
 
@@ -106,17 +112,9 @@ interface PageProps {
 }
 
 export default async function Home({ searchParams }: PageProps) {
-  // Await searchParams in Next.js 15+ (if applicable), but safe pattern here
-  const resolvedParams = await searchParams; // Next.js 15 requires awaiting
-
-  // Fetch official FPL structure
+  const resolvedParams = await searchParams;
   const { current, next, all } = await getCurrentAndNextGameweek();
 
-  // Determine target GW: 
-  // 1. URL param ?gw=X
-  // 2. Next GW (if exists) -> Preparation Mode
-  // 3. Current GW (if exists) -> Active Mode
-  // 4. Fallback to 1
   let targetGameweekId = next?.id ?? current?.id ?? 1;
 
   if (resolvedParams?.gw) {
@@ -126,14 +124,11 @@ export default async function Home({ searchParams }: PageProps) {
     }
   }
 
-  // Get info for the target gameweek (deadline, etc)
   const targetEvent = all.find(e => e.id === targetGameweekId);
   const deadline = targetEvent ? new Date(targetEvent.deadline_time) : new Date();
 
-  // Fetch AI data
   const data = await getDashboardData(targetGameweekId);
 
-  // If no data found for this gameweek
   if (!data) {
     return (
       <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950">
@@ -151,7 +146,6 @@ export default async function Home({ searchParams }: PageProps) {
               We haven't found any videos discussing GW{targetGameweekId} yet.
             </p>
             <div className="mt-6 flex justify-center gap-4">
-              {/* Quick navigation to other potentially relevant GWs */}
               {current && current.id !== targetGameweekId && (
                 <a href={`/?gw=${current.id}`} className="text-sm text-emerald-600 hover:underline">
                   Check GW{current.id} ({current.name})
@@ -171,6 +165,9 @@ export default async function Home({ searchParams }: PageProps) {
 
   return (
     <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950">
+      {/* Risk Ticker at the top */}
+      <RiskTicker risks={data.risks} />
+
       <div className="mx-auto max-w-6xl px-4 py-8">
         <GameweekHeader
           gameweek={data.gameweek}
@@ -178,19 +175,30 @@ export default async function Home({ searchParams }: PageProps) {
           videosAnalyzed={data.videosAnalyzed}
         />
 
-        <div className="mt-8 space-y-6">
-          <CaptaincySection candidates={data.captainCandidates} />
+        <div className="mt-8 grid grid-cols-1 lg:grid-cols-4 gap-6">
+          {/* Main Content Area */}
+          <div className="lg:col-span-3 space-y-6">
+            <CaptaincySection candidates={data.captainCandidates} />
 
-          <TransferMarket
-            buys={data.buys}
-            sells={data.sells}
-            differentials={data.differentials}
-          />
+            <TransferMarket
+              buys={data.buys}
+              sells={data.sells}
+              differentials={data.differentials}
+            />
 
-          <StrategySection
-            chipRecommendations={data.chipRecommendations}
-            generalNotes={data.generalNotes}
-          />
+            <StrategySection
+              chipRecommendations={data.chipRecommendations}
+              generalNotes={data.generalNotes}
+            />
+          </div>
+
+          {/* Sidebar Area */}
+          <div className="space-y-6">
+            {/* Teams to Target Chart */}
+            <TeamsChart teams={data.teamTargets} />
+
+            {/* We can add StrategyCloud here later */}
+          </div>
         </div>
       </div>
     </div>

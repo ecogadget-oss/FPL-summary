@@ -4,14 +4,19 @@ Analyze the transcript and extract the following information:
 
 1. **Captain Picks**: Players recommended as captain choices for the upcoming gameweek
 2. **Transfers In**: Players recommended to buy/transfer in
-3. **Transfers Out**: Players recommended to sell/transfer out
+3. **Transfers Out**: Players recommended to sell/transfer out (Signal: Sell)
 4. **Differentials**: Low-ownership players that could be good picks
-5. **Chip Strategy**: Any recommendations about when to use chips (Wildcard, Free Hit, Bench Boost, Triple Captain)
-6. **General Notes**: Any other relevant FPL strategy advice
+5. **Chip Strategy**: All chip recommendations
+6. **Risk Flags**: Warnings about rotation, minutes, injuries, or tough fixtures
+7. **Team Targets**: Teams to specifically target (buy assets from) or avoid
+8. **Strategy Themes**: Meta-strategies like "Save Transfer", "Attack Fixtures", etc.
+9. **General Notes**: Any other relevant advice
 
 Guidelines:
-- Only extract advice that is explicitly mentioned in the transcript
-- Include the reasoning given by the content creator when available
+- **Classify Signals**: For every transfer recommendation, classify as "buy", "hold", or "sell".
+- **Extract Risks**: Explicitly look for warnings like "Pep Roulette", "injury doubt", "early sub".
+- **Team Sentiment**: Identify if the creator is bullish on a whole team (e.g., "Arsenal defense is essential").
+- Only extract advice explicitly mentioned.
 - Prioritize players based on how strongly they are recommended
 - If a specific gameweek is mentioned, include it
 - If player prices are mentioned, include them

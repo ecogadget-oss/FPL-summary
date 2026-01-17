@@ -6,6 +6,7 @@ import { ConsensusDots } from "@/components/fpl/consensus-meter";
 import { TrendingUp, TrendingDown, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 
+
 export interface TransferCandidate {
   name: string;
   team: string;
@@ -16,6 +17,7 @@ export interface TransferCandidate {
   mentionCount: number;
   totalVideos: number;
   priority: "high" | "medium" | "low";
+  netSignal?: number;
 }
 
 interface TransferColumnProps {
@@ -52,36 +54,16 @@ function TransferColumn({
       ) : (
         <div className="space-y-2">
           {players.slice(0, 5).map((player) => (
-            <div
+            <PlayerCard
               key={player.name}
-              className="rounded-lg border border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <span className="font-medium text-zinc-900 dark:text-zinc-50">
-                      {player.name}
-                    </span>
-                    {player.price && (
-                      <span className="text-xs text-zinc-500">
-                        £{player.price.toFixed(1)}m
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                    {player.team} · {player.position}
-                  </p>
-                </div>
-                <ConsensusDots
-                  count={player.mentionCount}
-                  total={player.totalVideos}
-                  size="sm"
-                />
-              </div>
-              <p className="mt-2 text-xs text-zinc-600 dark:text-zinc-400 line-clamp-2">
-                {player.reason}
-              </p>
-            </div>
+              name={player.name}
+              team={player.team}
+              position={player.position}
+              price={player.price}
+              reason={player.reason}
+              netSignal={player.netSignal}
+              className="bg-white dark:bg-zinc-900"
+            />
           ))}
         </div>
       )}

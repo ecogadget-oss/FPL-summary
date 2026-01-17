@@ -12,6 +12,7 @@ export interface PlayerCardProps {
   reason?: string;
   priority?: number;
   className?: string;
+  netSignal?: number; // New: +1 (Buy), -1 (Sell)
 }
 
 const positionColors: Record<string, string> = {
@@ -38,6 +39,7 @@ export function PlayerCard({
   reason,
   priority,
   className,
+  netSignal,
 }: PlayerCardProps) {
   return (
     <Card
@@ -85,11 +87,22 @@ export function PlayerCard({
                   {team}
                 </p>
               </div>
-              {price && (
-                <span className="flex-shrink-0 text-sm font-medium text-zinc-600 dark:text-zinc-300">
-                  £{price.toFixed(1)}m
-                </span>
-              )}
+              <div className="flex flex-col items-end gap-1">
+                {price && (
+                  <span className="flex-shrink-0 text-sm font-medium text-zinc-600 dark:text-zinc-300">
+                    £{price.toFixed(1)}m
+                  </span>
+                )}
+                {/* Net Signal Indicator */}
+                {netSignal !== undefined && netSignal !== 0 && (
+                  <span className={cn(
+                    "text-[10px] uppercase font-bold px-1.5 py-0.5 rounded",
+                    netSignal > 0 ? "bg-green-500/20 text-green-600 dark:text-green-400" : "bg-red-500/20 text-red-600 dark:text-red-400"
+                  )}>
+                    {netSignal > 0 ? "Buy Signal" : "Sell Signal"}
+                  </span>
+                )}
+              </div>
             </div>
 
             {/* Advice Badge */}
@@ -103,7 +116,7 @@ export function PlayerCard({
 
         {/* Reason (expandable on hover) */}
         {reason && (
-          <p className="mt-3 text-sm text-zinc-600 dark:text-zinc-400 line-clamp-2">
+          <p className="mt-3 text-sm text-zinc-600 dark:text-zinc-400 line-clamp-2 leading-relaxed">
             {reason}
           </p>
         )}
