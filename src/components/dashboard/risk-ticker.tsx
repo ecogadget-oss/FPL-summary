@@ -1,3 +1,5 @@
+"use client";
+
 import { AggregatedRisk } from "@/lib/aggregation/consensus";
 import { AlertTriangle, Clock, Activity, Calendar } from "lucide-react";
 
