@@ -100,3 +100,64 @@
 - [x] **Dark Mode Polish**
     - Action: Ensure all text/bg colors contrast well in dark mode.
     - Validation: No visual bugs in dark mode.
+
+## Phase 9: Dashboard 2.0 - Editorial Redesign
+- [x] **Theme Migration: Zinc Dark → Slate Light**
+    - Action: Migrate all dashboard components from dark zinc theme to light slate/white editorial theme.
+    - Validation: Dashboard uses white backgrounds, slate text colors, soft shadows.
+- [x] **Component: HeroSection**
+    - Action: Full-width hero with gameweek info, consensus strength meter, and editorial summary.
+    - Validation: Shows gameweek number, deadline, videos analyzed count, and consensus indicator.
+- [x] **Component: CaptaincySection**
+    - Action: Horizontal cards with rank badges (#1, #2, #3), consensus bars, and smart badges (Safe Pick, Differential, High Risk).
+    - Validation: Top 3 captain picks displayed with visual hierarchy.
+- [x] **Component: TransferHub**
+    - Action: Tabbed BUY/HOLD/SELL interface with expandable player cards showing reasons.
+    - Validation: Players can be expanded to see full reasoning and video mention counts.
+- [x] **Component: RiskPanel**
+    - Action: Static risk warnings panel with severity indicators and risk type icons.
+    - Validation: Risks sorted by severity, showing player name, type, and details.
+- [x] **Component: StrategyCards**
+    - Action: Grid of strategy theme cards with tone indicators (Encouraged/Mixed/Discouraged).
+    - Validation: Strategy themes displayed with sentiment scores and mention percentages.
+- [x] **Component: TeamsChart**
+    - Action: Teams to target section with sentiment bars and avoid list.
+    - Validation: Shows positive sentiment teams with bars and negative sentiment teams to avoid.
+- [x] **Component: TLDRFooter**
+    - Action: 5-bullet summary card with key takeaways (captain, transfer, risk, strategy, differential).
+    - Validation: Quick summary renders at bottom of dashboard.
+- [x] **Data Pipeline Fix**
+    - Action: Fixed missing `riskFlags`, `teamTargets`, `strategyThemes` fields in Inngest store-advice step.
+    - Validation: Re-analyzed videos now populate all dashboard sections.
+
+## Phase 10: Dashboard 2.1 - UX Polish
+- [x] **Component: Tooltip**
+    - Action: Custom tooltip component with hover trigger, source footer, and auto-positioning.
+    - File: `src/components/ui/tooltip.tsx`
+    - Validation: Tooltips appear on truncated text with full content and source info.
+- [x] **Component: Skeleton**
+    - Action: Skeleton loading components for dashboard sections.
+    - File: `src/components/ui/skeleton.tsx`
+    - Validation: Skeleton components available for loading states.
+- [x] **Component: GameweekNav**
+    - Action: Navigation with prev/next buttons and dropdown selector for gameweek switching.
+    - File: `src/components/dashboard/gameweek-nav.tsx`
+    - Validation: Users can navigate between gameweeks without page reload.
+- [x] **Enhancement: Truncated Text Tooltips**
+    - Action: Added tooltips to all truncated text in CaptaincySection, RiskPanel, and TeamsChart.
+    - Validation: Hovering over truncated text shows full content with source attribution.
+- [x] **Enhancement: Visual Hierarchy**
+    - Action: Rank #1 captain card is visually larger (scale, padding), badges limited to max 2 per card.
+    - Validation: Clear visual distinction between captain ranks.
+- [x] **Enhancement: Risk Severity Encoding**
+    - Action: High severity risks use rose colors, medium severity uses amber colors, explicit severity badges.
+    - Validation: Risk items clearly show severity level with color coding.
+- [x] **Enhancement: Strategy Card Consistency**
+    - Action: Equal height cards (min-h-[100px]), larger titles, left border accent based on tone.
+    - Validation: Strategy cards have consistent sizing and visual tone indicators.
+- [x] **Enhancement: Hero Section Updates**
+    - Action: Integrated GameweekNav, increased title size, colored background tint on consensus meter.
+    - Validation: Hero section has navigation and enhanced visual design.
+- [x] **Enhancement: TL;DR Copy Button**
+    - Action: Added copy-to-clipboard button with success feedback, increased font size.
+    - Validation: Users can copy summary bullets to clipboard.

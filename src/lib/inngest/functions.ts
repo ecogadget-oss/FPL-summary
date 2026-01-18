@@ -314,6 +314,9 @@ export const analyzeVideo = inngest.createFunction(
         differentials: analysis.differentials,
         chipStrategy: analysis.chipStrategy,
         generalNotes: analysis.generalNotes,
+        riskFlags: analysis.riskFlags,
+        teamTargets: analysis.teamTargets,
+        strategyThemes: analysis.strategyThemes,
       });
 
       // Mark analysis as completed
